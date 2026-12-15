@@ -73,6 +73,7 @@ const canonicalMigrations = [
   "20260925120000",
   "20260925130000",
   "20260925140000",
+  "20260925150000",
 ] as const;
 
 const requiredColumns: Record<string, string[]> = {
@@ -1033,6 +1034,13 @@ const requiredColumns: Record<string, string[]> = {
     "validated_at",
     "linked_at",
     "rejected_at",
+    // B19 (`20260925150000`) : cible dette, format de pièce, devise, gabarit, couverture.
+    "liability_id",
+    "source_format",
+    "currency",
+    "currency_source",
+    "layout",
+    "coverage",
   ],
   document_extraction_fields: [
     "id",
@@ -1059,6 +1067,30 @@ const requiredColumns: Record<string, string[]> = {
     "user_corrected_at",
     "user_reason",
     "issues",
+    // B19 : localisation tabulaire, dates, révision attendue des décisions.
+    "sheet_name",
+    "row_number",
+    "column_key",
+    "column_label",
+    "cell_ref",
+    "normalized_date",
+    "user_date",
+    "decision_revision",
+  ],
+  // Historique immuable des décisions par case, toutes familles (`20260925150000`).
+  document_field_decisions: [
+    "id",
+    "user_id",
+    "run_id",
+    "field_id",
+    "decision_no",
+    "action",
+    "before_state",
+    "after_state",
+    "reason",
+    "actor_user_id",
+    "db_role",
+    "decided_at",
   ],
   document_extraction_checks: [
     "id",
@@ -1232,6 +1264,7 @@ const userOwnedTables = [
   "document_extraction_runs",
   "document_extraction_fields",
   "document_extraction_checks",
+  "document_field_decisions",
   "real_estate_data_snapshots",
   "real_estate_comparable_sales",
   "real_estate_energy_certificates",
@@ -1562,6 +1595,7 @@ const requiredTriggers = [
   "liability_events_immutable",
   "liability_event_cancellations_immutable",
   "liability_contract_versions_immutable",
+  "document_field_decisions_immutable",
 ] as const;
 const requiredTriggerFunctions = [
   "real_estate_allocation_guard",
@@ -1584,6 +1618,7 @@ const requiredTriggerFunctions = [
   "liability_terms_transition_immutable",
   "lfo_guard_observation_date",
   "lfo_debt_history_immutable",
+  "document_field_decision_immutable",
 ] as const;
 
 const requiredConstraints = [
@@ -1700,6 +1735,20 @@ const requiredConstraints = [
   "liability_event_cancellations_event_fk",
   "liability_contract_versions_liability_fk",
   "liability_contract_versions_kind_v2_ck",
+  // B19 : cible par famille, format, devise, localisation, dates, décisions (`20260925150000`).
+  "document_extraction_runs_liability_fk",
+  "document_extraction_runs_subject_ck",
+  "document_extraction_runs_source_format_ck",
+  "document_extraction_runs_currency_ck",
+  "document_extraction_runs_layout_ck",
+  "document_extraction_fields_location_ck",
+  "document_extraction_fields_revision_ck",
+  "document_extraction_fields_date_shape_ck",
+  "document_extraction_fields_date_raw_ck",
+  "document_field_decisions_run_fk",
+  "document_field_decisions_field_fk",
+  "document_field_decisions_owner_actor_ck",
+  "document_field_decisions_action_ck",
   "liabilities_payment_count_ck",
   "loan_rate_changes_kind_ck",
   "loan_payment_changes_kind_ck",
@@ -2008,7 +2057,7 @@ const requiredConstraints = [
   "document_extraction_runs_document_fk",
   "document_extraction_runs_supersedes_fk",
   "document_extraction_runs_family_ck",
-  "document_extraction_runs_pdf_kind_ck",
+  "document_extraction_runs_pdf_kind_v2_ck",
   "document_extraction_runs_status_ck",
   "document_extraction_runs_counts_ck",
   "document_extraction_runs_validated_shape_ck",
@@ -2024,13 +2073,13 @@ const requiredConstraints = [
   "document_extraction_fields_box_uk",
   "document_extraction_fields_page_ck",
   "document_extraction_fields_occurrence_ck",
-  "document_extraction_fields_unit_ck",
-  "document_extraction_fields_method_ck",
+  "document_extraction_fields_unit_v2_ck",
+  "document_extraction_fields_method_v2_ck",
   "document_extraction_fields_confidence_ck",
   "document_extraction_fields_confidence_score_ck",
   "document_extraction_fields_validation_ck",
-  "document_extraction_fields_corrected_shape_ck",
-  "document_extraction_fields_user_value_shape_ck",
+  "document_extraction_fields_corrected_shape_v2_ck",
+  "document_extraction_fields_user_value_shape_v2_ck",
   // CASE VIDE ≠ CASE À ZÉRO, et une valeur normalisée sans valeur brute sortirait de nulle part.
   "document_extraction_fields_raw_shape_ck",
   "document_extraction_fields_bbox_shape_ck",
@@ -2428,6 +2477,8 @@ const readOnlyAuditTables = [
   "liability_events",
   "liability_event_cancellations",
   "liability_contract_versions",
+  // Décisions documentaires : immuables, écrites par leur RPC seulement (`20260925150000`).
+  "document_field_decisions",
 ] as const;
 
 const storagePolicies = [
