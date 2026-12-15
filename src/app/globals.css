@@ -3869,3 +3869,456 @@ dd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Accessibilité : texte réservé aux lecteurs d'écran ─────────────────────────────── */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Aide contextuelle « ? » (registre D-UX-02) ─────────────────────────────────────── */
+.help-tip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+.help-tip-trigger {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.help-tip-trigger:hover,
+.help-tip-trigger[aria-expanded="true"] {
+  color: var(--teal);
+  background: var(--teal-soft);
+}
+.help-tip-trigger:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.help-tip-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 30;
+  width: min(300px, 80vw);
+  padding: 12px 14px;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.help-tip-panel dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.help-tip-panel dt {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.help-tip-panel dd {
+  margin: 0;
+  line-height: 1.45;
+}
+
+/* ── B19 : documents d'une dette (section compacte) ─────────────────────────────────── */
+.debt-documents-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.debt-documents-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+.debt-documents-name {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.debt-documents-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debt-documents-name small,
+.debt-documents-status {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.debt-documents-status.status-validated,
+.debt-documents-status.status-linked {
+  color: var(--green);
+}
+.debt-documents-status.status-failed,
+.debt-documents-status.status-rejected {
+  color: var(--red);
+}
+@media (max-width: 640px) {
+  .debt-documents-list li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .debt-documents-status,
+  .debt-documents-list li > .button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* ── B19 : revue côte à côte (la pièce est centrale pendant la revue, D-UX-03) ──────── */
+.modal.full {
+  width: min(1440px, 100%);
+  height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+.modal.full > .modal-body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+.schedule-review {
+  display: grid;
+  gap: 14px;
+}
+.schedule-reading-bar {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-tint);
+}
+.schedule-reading-bar div {
+  display: grid;
+  gap: 2px;
+}
+.schedule-reading-bar dt {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.schedule-reading-bar dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.schedule-review-switch {
+  display: none;
+  gap: 8px;
+}
+.schedule-review-switch [aria-selected="true"] {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+.schedule-review-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.schedule-piece,
+.schedule-candidates {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.schedule-piece-scroll,
+.schedule-rows-scroll {
+  max-height: 62vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.schedule-piece-table,
+.schedule-rows-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.schedule-piece-table th,
+.schedule-piece-table td,
+.schedule-rows-table th,
+.schedule-rows-table td {
+  padding: 0;
+  border-bottom: 1px solid var(--border-soft);
+  border-right: 1px solid var(--border-soft);
+  text-align: left;
+  white-space: nowrap;
+}
+.schedule-piece-table thead th,
+.schedule-rows-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.schedule-piece-table tbody th,
+.schedule-rows-table tbody th {
+  padding: 4px 8px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.schedule-piece-table td:not(.piece-cell) {
+  padding: 4px 8px;
+}
+.schedule-piece-table .piece-preamble td,
+.schedule-piece-table .piece-footer td {
+  color: var(--text-muted);
+}
+.schedule-piece-table .piece-header td {
+  font-weight: 650;
+  background: var(--surface-tint);
+}
+.schedule-piece-table td button,
+.schedule-rows-table td button {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.schedule-rows-table td button {
+  text-align: right;
+}
+.schedule-piece-table td button:focus-visible,
+.schedule-rows-table td button:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+.schedule-piece-table td.selected,
+.schedule-rows-table td.selected {
+  background: var(--teal-soft);
+  box-shadow: inset 0 0 0 2px var(--teal);
+}
+.schedule-piece-table td.status-blocked,
+.schedule-rows-table td.status-blocked {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.schedule-piece-table td.status-corrected,
+.schedule-rows-table td.status-corrected {
+  background: var(--gold-soft);
+}
+.schedule-piece-table td.status-rejected,
+.schedule-rows-table td.status-rejected {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.schedule-piece-table td.status-unknown_box {
+  color: var(--text-muted);
+}
+.schedule-piece-table sup {
+  margin-left: 2px;
+  color: var(--blue);
+}
+.schedule-attention summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.schedule-attention ul {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.schedule-attention .link-button {
+  font-size: 12px;
+  text-align: left;
+}
+.schedule-cell-panel {
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+.schedule-cell-panel header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.schedule-cell-panel dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.schedule-cell-panel dl div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 8px;
+}
+.schedule-cell-panel dt {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.schedule-cell-panel dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.schedule-cell-status {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.schedule-cell-status.status-blocked {
+  color: var(--red);
+}
+.schedule-cell-status.status-corrected {
+  color: var(--gold);
+}
+.schedule-cell-status.status-reviewed {
+  color: var(--green);
+}
+.schedule-cell-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.schedule-cell-actions label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.schedule-cell-actions .form-error,
+.schedule-cell-actions .debt-draft-confirm {
+  grid-column: 1 / -1;
+}
+.schedule-issues {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+.schedule-issues .issue-error {
+  color: var(--red);
+}
+.schedule-issues .issue-warning {
+  color: var(--gold);
+}
+.schedule-issues .issue-info {
+  color: var(--text-muted);
+}
+.schedule-cell-history ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.schedule-synthesis {
+  padding-top: 12px;
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+}
+.schedule-synthesis h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+.schedule-totals {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.schedule-totals div {
+  display: grid;
+  gap: 2px;
+}
+.schedule-totals dt {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.schedule-totals dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.schedule-totals small {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.schedule-synthesis .debt-draft-confirm {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.schedule-synthesis .debt-draft-confirm label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+/* Tablette et mobile : une surface à la fois, la sélection est conservée entre les deux. */
+@media (max-width: 1100px) {
+  .schedule-review-switch {
+    display: flex;
+  }
+  .schedule-review-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .schedule-review[data-view="piece"] .schedule-candidates,
+  .schedule-review[data-view="candidats"] .schedule-piece {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .modal.full {
+    height: 100vh;
+    border-radius: 0;
+  }
+  .modal-backdrop:has(.modal.full) {
+    padding: 0;
+  }
+  .schedule-cell-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .schedule-cell-panel dl div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

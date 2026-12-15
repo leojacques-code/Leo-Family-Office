@@ -48,6 +48,7 @@ import { useRegisterPrimaryAction } from "@/components/workstation/primary-actio
 import { DebtContractForm } from "@/components/pages/debt/debt-contract-form";
 import { DebtEventForm } from "@/components/pages/debt/debt-event-form";
 import { DebtHistory } from "@/components/pages/debt/debt-history";
+import { ScheduleDocuments } from "@/components/pages/debt/schedule-documents";
 import { OutstandingDebtDrawer } from "@/components/pages/debt/outstanding-debt-drawer";
 import type { OutstandingDebt } from "@/lib/types";
 
@@ -1055,6 +1056,7 @@ function DebtPage({ state, mutate, busy, setExplanation }: DebtPageProps) {
           mutate({ action: "cancel_debt_event", eventId, reason })
         }
       />
+      <ScheduleDocuments key={loan.id} loan={loan} />
       {!comparison ? (
         <Callout title="Comparaison à compléter">
           {state.cashObservationPresent === false || state.metrics.bankCash === null

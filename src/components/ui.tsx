@@ -168,6 +168,7 @@ export function Modal({
   children,
   onClose,
   wide = false,
+  full = false,
 }: {
   open: boolean;
   title: string;
@@ -175,6 +176,8 @@ export function Modal({
   children: React.ReactNode;
   onClose: () => void;
   wide?: boolean;
+  /** Plein écran : réservé aux tâches où la pièce et les données se lisent côte à côte. */
+  full?: boolean;
 }) {
   const dialog = useRef<HTMLElement>(null);
   // `onClose` est souvent recréée à chaque rendu : l'effet ne doit dépendre que de `open`,
@@ -240,7 +243,7 @@ export function Modal({
       }}
     >
       <section
-        className={`modal ${wide ? "wide" : ""}`}
+        className={`modal ${full ? "full" : wide ? "wide" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
