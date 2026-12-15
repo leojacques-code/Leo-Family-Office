@@ -1,3 +1,4 @@
+import { requireActor } from "@/lib/auth";
 import "server-only";
 
 import { createHash } from "node:crypto";
@@ -34,12 +35,14 @@ import type {
   DocumentUploadTicket,
 } from "@/lib/data/document-contracts";
 import { finiteNumber, nullableFiniteNumber } from "@/lib/data/row-validation";
+import { readFieldDecisions } from "@/lib/data/document-decisions";
 import {
-  DOCUMENTS_BUCKET,
-  IMPORT_STAGING_BUCKET,
-  ownerId,
-  supabaseAdmin,
-} from "@/lib/data/supabase-client";
+  claimStagedFile,
+  dropStagedFile,
+  issueStagingTicket,
+  retainDocument,
+} from "@/lib/data/document-staging";
+import { supabaseAdmin } from "@/lib/data/supabase-client";
 import {
   MAX_DOCUMENT_FILE_BYTES,
   MAX_RETAINED_DOCUMENT_FILE_BYTES,
@@ -70,11 +73,14 @@ import {
 
 type Row = Record<string, unknown>;
 
-const EXTRACTOR_DOMAIN = "DOCUMENT_EXTRACTION";
-const PDF_CONTENT_TYPE = "application/pdf";
+/** Montant en TEXTE décimal (la base refuse nombre JSON, notation exponentielle et NaN). */
+export function decimalText(value: number): string {
+  if (!Number.isFinite(value)) throw new Error("Montant non fini");
+  const fixed = value.toFixed(6);
+  return fixed.includes(".") ? fixed.replace(/0+$/, "").replace(/\.$/, "") : fixed;
+}
 
-/** Durée de vie d'un billet. Assez longue pour un dépôt sur connexion médiocre. */
-const UPLOAD_TICKET_TTL_MINUTES = 30;
+const PDF_CONTENT_TYPE = "application/pdf";
 
 /** Taille d'un lot de cases. Une liasse complète en porte plusieurs centaines. */
 const FIELD_CHUNK = 400;
@@ -179,7 +185,7 @@ export interface DocumentRepository {
 }
 
 class SupabaseDocumentRepository implements DocumentRepository {
-  private readonly user = ownerId();
+  constructor(private readonly user: string) {}
 
   private client() {
     return supabaseAdmin();
@@ -192,161 +198,43 @@ class SupabaseDocumentRepository implements DocumentRepository {
   }
 
   async issueUploadTicket(input: DocumentTicketRequest): Promise<DocumentUploadTicket> {
-    const ticketId = requireText(
-      await this.rpc("lfo_issue_import_upload_ticket", {
-        p_payload: {
-          domain: EXTRACTOR_DOMAIN,
-          file_name: input.fileName.slice(0, 240),
-          content_type: PDF_CONTENT_TYPE,
-          byte_size: input.byteSize,
-          ttl_minutes: UPLOAD_TICKET_TTL_MINUTES,
-        },
-      }),
-      "import_upload_tickets.id",
-    );
-
-    const rows = unwrap(
-      await this.client()
-        .from("import_upload_tickets")
-        .select("storage_path, expires_at")
-        .eq("user_id", this.user)
-        .eq("id", ticketId),
-      "import_upload_tickets",
-    ) as Row[];
-    const ticket = rows[0];
-    if (!ticket) throw new Error("Billet d'upload introuvable après émission");
-    const storagePath = requireText(ticket.storage_path, "storage_path");
-
-    // La zone de STAGING, pas le coffre : un PDF de liasse n'a de raison d'exister au
-    // stockage que le temps de l'analyse, et le coffre garde sa vocation d'archive.
-    const signed = await this.client()
-      .storage.from(IMPORT_STAGING_BUCKET)
-      .createSignedUploadUrl(storagePath);
-    if (signed.error || !signed.data) {
-      throw new Error(`Supabase URL de dépôt : ${signed.error?.message ?? "réponse vide"}`);
-    }
-
-    return {
-      ticketId,
-      bucket: IMPORT_STAGING_BUCKET,
-      storagePath,
-      token: signed.data.token,
+    const ticket = await issueStagingTicket(this.client(), this.user, {
+      fileName: input.fileName,
+      byteSize: input.byteSize,
       contentType: PDF_CONTENT_TYPE,
-      expiresAt: requireText(ticket.expires_at, "expires_at"),
-      retainable: input.byteSize <= MAX_RETAINED_DOCUMENT_FILE_BYTES,
-    };
-  }
-
-  /**
-   * Reprend l'objet de staging désigné par un billet.
-   *
-   * Le chemin vient de la BASE, jamais de la requête. Le billet est consommé d'abord, à usage
-   * unique et sous verrou de ligne, de sorte que deux analyses simultanées du même dépôt ne
-   * puissent pas conclure toutes les deux qu'il est libre.
-   */
-  private async claimStagedFile(
-    ticketId: string,
-  ): Promise<{ storagePath: string; fileName: string; bytes: Uint8Array }> {
-    await this.rpc("lfo_consume_import_upload_ticket", { p_ticket_id: ticketId });
-
-    const rows = unwrap(
-      await this.client()
-        .from("import_upload_tickets")
-        .select("storage_path, file_name, byte_size")
-        .eq("user_id", this.user)
-        .eq("id", ticketId),
-      "import_upload_tickets",
-    ) as Row[];
-    const ticket = rows[0];
-    if (!ticket) throw new Error("Billet d'upload introuvable");
-
-    const storagePath = requireText(ticket.storage_path, "storage_path");
-    const downloaded = await this.client()
-      .storage.from(IMPORT_STAGING_BUCKET)
-      .download(storagePath);
-    if (downloaded.error || !downloaded.data) {
-      throw new Error(
-        `Fichier de staging introuvable : le dépôt n'a peut-être pas abouti (${
-          downloaded.error?.message ?? "réponse vide"
-        }).`,
-      );
-    }
-    const bytes = new Uint8Array(await downloaded.data.arrayBuffer());
-
-    // La taille ANNONCÉE et la taille RÉELLE doivent coïncider : une déclaration n'est pas
-    // une mesure, et c'est la seconde qui décide de ce qui est analysable.
-    const declared = finiteNumber(ticket.byte_size, "import_upload_tickets.byte_size");
-    if (bytes.byteLength !== declared) {
-      throw new Error(
-        `Le fichier déposé pèse ${bytes.byteLength} octets, ${declared} avaient été annoncés. Redéposez-le.`,
-      );
-    }
-    if (bytes.byteLength > MAX_DOCUMENT_FILE_BYTES) {
-      throw new Error(
-        `Fichier supérieur à ${Math.round(MAX_DOCUMENT_FILE_BYTES / (1024 * 1024))} Mo.`,
-      );
-    }
-
-    return {
-      storagePath,
-      fileName: text(ticket.file_name) ?? "document.pdf",
-      bytes,
-    };
-  }
-
-  /** Supprime un objet de staging, et DIT si elle a réussi. */
-  private async dropStagedFile(runId: string, storagePath: string): Promise<boolean> {
-    const removed = await this.client().storage.from(IMPORT_STAGING_BUCKET).remove([storagePath]);
-    const success = !removed.error;
-    await this.rpc("lfo_record_document_staging_cleanup", {
-      p_run_id: runId,
-      p_removed: success,
     });
-    return success;
+    return { ...ticket, retainable: input.byteSize <= MAX_RETAINED_DOCUMENT_FILE_BYTES };
   }
 
-  /**
-   * Archive le PDF au coffre privé, quand l'utilisateur l'a demandé.
-   *
-   * ANALYSER ≠ ARCHIVER : un échec d'archivage ne transforme jamais une lecture réussie en
-   * échec. Il est signalé, et la lecture reste ce qu'elle est.
-   */
-  private async retainDocument(
+  private claimStagedFile(ticketId: string) {
+    return claimStagedFile(
+      this.client(),
+      this.user,
+      ticketId,
+      MAX_DOCUMENT_FILE_BYTES,
+      "document.pdf",
+    );
+  }
+
+  private dropStagedFile(runId: string, storagePath: string): Promise<boolean> {
+    return dropStagedFile(this.client(), this.user, runId, storagePath);
+  }
+
+  /** Archive le PDF au coffre privé, quand l'utilisateur l'a demandé (ANALYSER ≠ ARCHIVER). */
+  private retainDocument(
     runId: string,
     fileName: string,
     bytes: Uint8Array,
     fileHash: string,
   ): Promise<string | null> {
-    if (bytes.byteLength > MAX_RETAINED_DOCUMENT_FILE_BYTES) return null;
-    const storagePath = `${this.user}/documents/${fileHash}`;
-    const uploaded = await this.client()
-      .storage.from(DOCUMENTS_BUCKET)
-      .upload(storagePath, bytes, { contentType: PDF_CONTENT_TYPE, upsert: true });
-    if (uploaded.error) return null;
-
-    const inserted = await this.client()
-      .from("documents")
-      .upsert(
-        {
-          user_id: this.user,
-          storage_path: storagePath,
-          file_name: fileName,
-          content_type: PDF_CONTENT_TYPE,
-          byte_size: bytes.byteLength,
-        },
-        { onConflict: "user_id,storage_path" },
-      )
-      .select("id");
-    if (inserted.error) return null;
-    const documentId = text((inserted.data as Row[] | null)?.[0]?.id);
-    if (documentId === null) return null;
-
-    await this.client()
-      .from("document_extraction_runs")
-      .update({ document_id: documentId })
-      .eq("id", runId)
-      .eq("user_id", this.user);
-    return documentId;
+    return retainDocument(this.client(), this.user, {
+      runId,
+      fileName,
+      bytes,
+      fileHash,
+      contentType: PDF_CONTENT_TYPE,
+      maxBytes: MAX_RETAINED_DOCUMENT_FILE_BYTES,
+    });
   }
 
   async analyze(input: DocumentAnalyzeRequest): Promise<DocumentExtractionPreview> {
@@ -482,7 +370,7 @@ class SupabaseDocumentRepository implements DocumentRepository {
     const height = nullableFiniteNumber(row.bbox_height, "bbox_height");
     return {
       fieldId: requireText(row.id, "document_extraction_fields.id"),
-      pageNumber: finiteNumber(row.page_number, "page_number"),
+      pageNumber: nullableFiniteNumber(row.page_number, "page_number"),
       formCode: text(row.form_code),
       formPart: text(row.form_part),
       boxCode: requireText(row.box_code, "box_code"),
@@ -507,6 +395,7 @@ class SupabaseDocumentRepository implements DocumentRepository {
           : ("MEDIUM" as const),
       validationStatus: readFieldStatus(row.validation_status),
       issues: readIssues(row.issues),
+      decisionRevision: finiteNumber(row.decision_revision ?? 0, "decision_revision"),
     };
   }
 
@@ -550,7 +439,9 @@ class SupabaseDocumentRepository implements DocumentRepository {
     return rows.map((row) => {
       const view = this.toFieldView(row);
       return {
-        pageNumber: view.pageNumber,
+        // Une case de liasse porte toujours sa page ; `0` ne sert qu'au typage d'une case
+        // tabulaire, qui n'entre jamais dans le moteur d'ancres de la liasse.
+        pageNumber: view.pageNumber ?? 0,
         formCode: view.formCode,
         formPart: view.formPart,
         boxCode: view.boxCode,
@@ -639,6 +530,7 @@ class SupabaseDocumentRepository implements DocumentRepository {
       documentId: text(run.document_id),
       stagingCleanupFailed: text(run.staging_cleanup_failed_at) !== null,
       supersedesRunId: text(run.supersedes_run_id),
+      decisions: await readFieldDecisions(this.client(), this.user, runId),
     };
   }
 
@@ -649,6 +541,8 @@ class SupabaseDocumentRepository implements DocumentRepository {
         "id, business_id, status, detected_kind, detected_variant, fiscal_year_end, file_name, extracted_at, field_count, failed_check_count, not_computable_check_count",
       )
       .eq("user_id", this.user)
+      // Lectures visant une SOCIÉTÉ : un échéancier vise une dette et a son propre dépôt.
+      .not("business_id", "is", null)
       .order("extracted_at", { ascending: false })
       .limit(50);
     if (businessId !== undefined) query = query.eq("business_id", businessId);
@@ -696,8 +590,15 @@ class SupabaseDocumentRepository implements DocumentRepository {
         p_payload: {
           field_id: input.fieldId,
           action: input.action,
-          user_value: input.userValue ?? null,
-          reason: input.reason ?? null,
+          // Révision lue par l'écran : une décision prise ailleurs entre-temps fait échouer
+          // celle-ci en conflit au lieu de l'écraser (`20260925150000`).
+          expected_revision: input.expectedRevision,
+          ...(input.action === "correct" &&
+          input.userValue !== null &&
+          input.userValue !== undefined
+            ? { user_value: decimalText(input.userValue) }
+            : {}),
+          ...(input.reason ? { reason: input.reason } : {}),
         },
       }),
       "document_extraction_fields.id",
@@ -780,11 +681,9 @@ class SupabaseDocumentRepository implements DocumentRepository {
   }
 }
 
-let repository: DocumentRepository | undefined;
-
-export function getDocumentRepository(): DocumentRepository {
-  repository ??= new SupabaseDocumentRepository();
-  return repository;
+export async function getDocumentRepository(): Promise<DocumentRepository> {
+  const actor = await requireActor();
+  return new SupabaseDocumentRepository(actor.userId);
 }
 
 /** Réexporté pour les tests : la liste des ancres est un contrat, pas un détail. */

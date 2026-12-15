@@ -37,6 +37,12 @@ import {
  *   * valider la lecture et en tirer un fait patrimonial sont DEUX décisions.
  */
 
+const DECISION_LABELS = {
+  REVIEW: "Confirmée",
+  CORRECT: "Corrigée",
+  REJECT: "Écartée",
+} as const;
+
 const FIELD_STATUS_LABELS: Record<ExtractionFieldStatus, string> = {
   EXTRACTED: "Lue",
   REVIEWED: "Revue",
@@ -172,6 +178,8 @@ export default function LiasseSection({ businesses, refresh }: LiasseSectionProp
   const [preview, setPreview] = useState<DocumentExtractionPreview | null>(null);
   const [filter, setFilter] = useState<"ALL" | "ATTENTION">("ATTENTION");
   const [correction, setCorrection] = useState<Record<string, string>>({});
+  // Motif par case : il est conservé dans l'historique des décisions, jamais figé par l'écran.
+  const [motive, setMotive] = useState<Record<string, string>>({});
   /** Saisie explicite de l'utilisateur. `null` = la devise de la société fait foi. */
   const [currencyOverride, setCurrencyOverride] = useState<string | null>(null);
 
@@ -530,6 +538,7 @@ export default function LiasseSection({ businesses, refresh }: LiasseSectionProp
                         <>
                           <br />
                           <input
+                            aria-label={`Valeur corrigée de la case ${field.boxCode}`}
                             inputMode="decimal"
                             placeholder="Corriger"
                             value={correction[field.fieldId] ?? ""}
@@ -540,18 +549,35 @@ export default function LiasseSection({ businesses, refresh }: LiasseSectionProp
                               }))
                             }
                           />
+                          <input
+                            aria-label={`Motif de la décision sur la case ${field.boxCode}`}
+                            placeholder="Motif (obligatoire pour corriger ou écarter)"
+                            maxLength={500}
+                            value={motive[field.fieldId] ?? ""}
+                            onChange={(event) =>
+                              setMotive((current) => ({
+                                ...current,
+                                [field.fieldId]: event.target.value,
+                              }))
+                            }
+                          />
                           <button
                             type="button"
                             className="button secondary"
-                            disabled={busy || (correction[field.fieldId] ?? "").trim().length === 0}
+                            disabled={
+                              busy ||
+                              (correction[field.fieldId] ?? "").trim().length === 0 ||
+                              (motive[field.fieldId] ?? "").trim().length === 0
+                            }
                             onClick={() =>
                               void command({
                                 action: "correct",
                                 fieldId: field.fieldId,
+                                expectedRevision: field.decisionRevision,
                                 userValue: Number(
                                   (correction[field.fieldId] ?? "").replace(",", "."),
                                 ),
-                                reason: "Relecture du PDF",
+                                reason: (motive[field.fieldId] ?? "").trim(),
                               })
                             }
                           >
@@ -560,15 +586,37 @@ export default function LiasseSection({ businesses, refresh }: LiasseSectionProp
                           <button
                             type="button"
                             className="button secondary"
-                            disabled={busy}
+                            disabled={busy || (motive[field.fieldId] ?? "").trim().length === 0}
                             onClick={() =>
-                              void command({ action: "reject", fieldId: field.fieldId })
+                              void command({
+                                action: "reject",
+                                fieldId: field.fieldId,
+                                expectedRevision: field.decisionRevision,
+                                reason: (motive[field.fieldId] ?? "").trim(),
+                              })
                             }
                           >
                             Écarter
                           </button>
                         </>
                       )}
+                      {preview.decisions[field.fieldId]?.length ? (
+                        <details className="liasse-decisions">
+                          <summary>Historique ({preview.decisions[field.fieldId]!.length})</summary>
+                          <ol>
+                            {preview.decisions[field.fieldId]!.map((decision) => (
+                              <li key={decision.decisionNo}>
+                                {DECISION_LABELS[decision.action]} ·{" "}
+                                {new Date(decision.decidedAt).toLocaleString("fr-FR")}
+                                {decision.after.value !== null
+                                  ? ` · ${decision.before.value ?? "valeur lue"} → ${decision.after.value}`
+                                  : ""}
+                                {decision.reason ? ` · ${decision.reason}` : ""}
+                              </li>
+                            ))}
+                          </ol>
+                        </details>
+                      ) : null}
                       <IssueList issues={field.issues} />
                     </span>
                   </div>

@@ -38,7 +38,8 @@ export interface DocumentUploadTicket {
 /** Une case, telle que l'écran de relecture la présente. */
 export interface DocumentFieldView {
   fieldId: string;
-  pageNumber: number;
+  /** Page dans le document ; `null` pour une cellule de tableau (localisée par ligne). */
+  pageNumber: number | null;
   formCode: string | null;
   formPart: string | null;
   boxCode: string;
@@ -58,6 +59,18 @@ export interface DocumentFieldView {
   confidence: "HIGH" | "MEDIUM" | "LOW";
   validationStatus: ExtractionFieldStatus;
   issues: DocumentIssue[];
+  /** Rang de la dernière décision : toute nouvelle décision le transmet (état attendu). */
+  decisionRevision: number;
+}
+
+/** Une décision humaine sur une case : avant, après, motif, date. Immuable. */
+export interface DocumentDecisionView {
+  decisionNo: number;
+  action: "REVIEW" | "CORRECT" | "REJECT";
+  before: { status: string | null; value: string | null; date: string | null };
+  after: { status: string | null; value: string | null; date: string | null };
+  reason: string | null;
+  decidedAt: string;
 }
 
 /** Résultat d'un contrôle, avec ses opérandes réels. */
@@ -128,6 +141,8 @@ export interface DocumentExtractionPreview {
   stagingCleanupFailed: boolean;
   /** Lecture précédente du même fichier, remplacée par celle-ci. */
   supersedesRunId: string | null;
+  /** Historique des décisions, par identifiant de case. */
+  decisions: Record<string, DocumentDecisionView[]>;
 }
 
 /** Résumé d'une lecture, pour la liste. */
@@ -162,6 +177,8 @@ export interface DocumentAnalyzeRequest {
 export interface DocumentCorrectionRequest {
   fieldId: string;
   action: "correct" | "reject" | "review";
+  /** Révision de la case lue par l'écran. */
+  expectedRevision: number;
   userValue?: number | null;
   reason?: string | null;
 }

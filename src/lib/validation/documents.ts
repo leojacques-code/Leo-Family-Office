@@ -54,6 +54,8 @@ export const documentAnalyzeSchema = z.object({
 
 const documentCorrectionBase = z.object({
   fieldId: z.string().uuid(),
+  // État attendu : la décision dit sur quelle révision de la case elle porte.
+  expectedRevision: z.number().int().min(0),
   userValue: z.number().finite().nullish(),
   reason: z.string().trim().max(500).nullish(),
 });
@@ -71,6 +73,10 @@ export const documentCorrectionSchema = documentCorrectionBase
   .refine(
     (value) => value.action !== "correct" || correctionCarriesValue(value),
     "Une correction porte une valeur. Pour écarter une lecture, utilisez le rejet.",
+  )
+  .refine(
+    (value) => value.action === "review" || (value.reason ?? "").trim().length > 0,
+    "Indiquez le motif de la correction ou du rejet : il est conservé dans l'historique.",
   );
 
 export const documentLinkSchema = z.object({
@@ -107,6 +113,12 @@ export const documentCommandSchema = z
   .refine(
     (value) => value.action !== "correct" || correctionCarriesValue(value),
     "Une correction porte une valeur. Pour écarter une lecture, utilisez le rejet.",
+  )
+  .refine(
+    (value) =>
+      (value.action !== "correct" && value.action !== "reject") ||
+      (value.reason ?? "").trim().length > 0,
+    "Indiquez le motif de la correction ou du rejet : il est conservé dans l'historique.",
   );
 
 export type DocumentCommand = z.infer<typeof documentCommandSchema>;

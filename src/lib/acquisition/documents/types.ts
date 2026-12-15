@@ -47,8 +47,15 @@ export type DocumentFamily = (typeof DOCUMENT_FAMILIES)[number];
  *   IMAGE_ONLY   aucune page ne porte de texte : c'est un scan
  *   UNREADABLE   le fichier n'a pas pu être ouvert comme PDF
  */
-export const PDF_KINDS = ["NATIVE_TEXT", "MIXED", "IMAGE_ONLY", "UNREADABLE"] as const;
+export const PDF_KINDS = ["NATIVE_TEXT", "MIXED", "IMAGE_ONLY", "UNREADABLE", "NOT_PDF"] as const;
 export type PdfKind = (typeof PDF_KINDS)[number];
+
+/**
+ * Format de la pièce. Un tableau (CSV, XLSX) n'a ni page ni couche texte : sa nature de PDF
+ * est `NOT_PDF`, et ses cases se localisent par feuille, ligne et colonne.
+ */
+export const SOURCE_FORMATS = ["PDF", "CSV", "XLSX"] as const;
+export type SourceFormat = (typeof SOURCE_FORMATS)[number];
 
 /** Cycle de vie d'une lecture. `VALIDATED` et `LINKED` sont deux décisions distinctes. */
 export const EXTRACTION_RUN_STATUSES = [
@@ -87,10 +94,16 @@ export const EXTRACTION_METHODS = [
   "NATIVE_TEXT_LABEL",
   "OCR",
   "USER_INPUT",
+  // Cellule d'un tableau (CSV, XLSX) lue à sa position, sous un en-tête reconnu.
+  "TABULAR_CELL",
 ] as const;
 export type ExtractionMethod = (typeof EXTRACTION_METHODS)[number];
 
-export const EXTRACTION_UNITS = ["EUR", "PCT", "COUNT", "DAYS", "TEXT"] as const;
+/**
+ * `EUR` est l'unité historique de la liasse (devise et unité confondues). `MONEY` est un
+ * montant dont la devise est portée par la LECTURE, jamais supposée ; `DATE` une date civile.
+ */
+export const EXTRACTION_UNITS = ["EUR", "PCT", "COUNT", "DAYS", "TEXT", "MONEY", "DATE"] as const;
 export type ExtractionUnit = (typeof EXTRACTION_UNITS)[number];
 
 export type DocumentIssueSeverity = "ERROR" | "WARNING" | "INFO";
@@ -123,6 +136,28 @@ export const DOCUMENT_ISSUE_CODES = [
   // Contrôles
   "CHECK_OPERAND_NOT_FOUND",
   "CHECK_FAILED",
+  // Tableaux (échéancier CSV, XLSX)
+  "FILE_REFUSED",
+  "SCHEDULE_HEADER_NOT_FOUND",
+  "SCHEDULE_DATE_COLUMN_MISSING",
+  "SCHEDULE_COLUMN_UNRECOGNISED",
+  "SCHEDULE_COLUMN_CONFLICT",
+  "SCHEDULE_COLUMN_ABSENT",
+  "SCHEDULE_MULTIPLE_SHEETS",
+  "SCHEDULE_DATE_CONVENTION_FROM_PERIODICITY",
+  "SCHEDULE_DATE_ORDER",
+  "SCHEDULE_DUPLICATE_DUE_DATE",
+  "SCHEDULE_ROW_MISSING",
+  "SCHEDULE_PERIODICITY_IRREGULAR",
+  "SCHEDULE_PARTIAL_EXTRACT",
+  "SCHEDULE_COMPLETENESS_UNKNOWN",
+  "SCHEDULE_NEGATIVE_AMOUNT",
+  "SCHEDULE_CURRENCY_NOT_STATED",
+  "SCHEDULE_CURRENCY_CONFLICT",
+  "SCHEDULE_ROW_LIMIT",
+  "CELL_FROM_FORMULA",
+  "CELL_DATE_SERIAL",
+  "ENCODING_FALLBACK",
 ] as const;
 export type DocumentIssueCode = (typeof DOCUMENT_ISSUE_CODES)[number];
 
